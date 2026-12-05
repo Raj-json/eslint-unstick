@@ -207,7 +207,8 @@ async function fix(project: Project, report: Report, args: Args): Promise<number
       log(`  ✎ ${project.configFile} (export wrapped in fixupConfigRules)`);
       continue;
     }
-    log(c.red(`  ESLint crashed:\n${crash.split("\n").slice(0, 15).map((l) => `    ${l}`).join("\n")}`));
+    const useful = crash.split("\n").filter((l) => l.trim() && !/^\s+at |^Oops|^ESLint: /.test(l));
+    log(c.red(`  ESLint crashed:\n${useful.slice(0, 12).map((l) => `    ${l}`).join("\n")}`));
     return rollback(project, snap, "ESLint does not run after the upgrade");
   }
 
