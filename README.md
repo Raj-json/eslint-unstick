@@ -4,7 +4,7 @@ Upgrade to **ESLint 10** even though `eslint-plugin-react`, `eslint-plugin-jsx-a
 
 [![npm](https://img.shields.io/npm/v/eslint-unstick)](https://www.npmjs.com/package/eslint-unstick)
 [![CI](https://github.com/Raj-json/eslint-unstick/actions/workflows/ci.yml/badge.svg)](https://github.com/Raj-json/eslint-unstick/actions/workflows/ci.yml)
-[![license](https://img.shields.io/npm/l/eslint-unstick)](https://github.com/Raj-json/eslint-unstick/blob/main/LICENSE)
+[![license](https://img.shields.io/github/license/Raj-json/eslint-unstick)](https://github.com/Raj-json/eslint-unstick/blob/main/LICENSE)
 
 ![eslint-unstick checks a React project, upgrades it to ESLint 10, and shows the same 11 lint problems before and after](https://raw.githubusercontent.com/Raj-json/eslint-unstick/main/docs/demo.gif)
 

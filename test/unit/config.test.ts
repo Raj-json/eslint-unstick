@@ -56,6 +56,32 @@ module.exports = [{ plugins: { react } }];
     expect(r.code).toMatch(/import \{ includeIgnoreFile, fixupConfigRules \} from "@eslint\/compat"/);
   });
 
+  it("leaves tab indentation and comments untouched (only 3 lines change)", () => {
+    const src = `import js from "@eslint/js";
+
+const languageOptions = {
+\tecmaVersion: "latest",
+};
+
+export default [
+\t// core rules
+\tjs.configs.recommended,
+
+\t// project
+\t{
+\t\tlanguageOptions,
+\t},
+];
+`;
+    const out = wrapConfig(src).code;
+    const before = src.split("\n");
+    const after = out.split("\n");
+    const changed = after.filter((l) => !before.includes(l));
+    expect(changed).toEqual([`import { fixupConfigRules } from "@eslint/compat";`, "export default fixupConfigRules([", "]);"]);
+    expect(after).toContain("\t// core rules");
+    expect(after).toContain("\t\tlanguageOptions,");
+  });
+
   it("keeps the trailing newline", () => {
     expect(wrapConfig(`export default [{}];\n`).code).toBe(`import { fixupConfigRules } from "@eslint/compat";\nexport default fixupConfigRules([{}]);\n`);
   });

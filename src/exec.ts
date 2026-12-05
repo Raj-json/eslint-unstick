@@ -3,7 +3,7 @@ import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import type { PackageJson, Project } from "./project.js";
+import { isYarnBerry, type PackageJson, type Project } from "./project.js";
 
 export interface RunResult {
   code: number;
@@ -47,16 +47,33 @@ export function pmCommand(project: Project): [string, string[]] {
   return ["npx", ["-y", spec]];
 }
 
-export async function install(project: Project): Promise<RunResult> {
+export interface InstallOptions {
+  /** Reinstall exactly what the lockfile says, without touching it (used for rollback). */
+  frozen?: boolean;
+  /** npm only: name the changed packages so npm replaces them as a group (avoids ERESOLVE on in-place upgrades). */
+  specs?: string[];
+}
+
+export async function install(project: Project, opts: InstallOptions = {}): Promise<RunResult> {
   const [cmd, pre] = pmCommand(project);
-  const args: Record<Project["pm"], string[]> = {
-    npm: ["install", "--no-audit", "--no-fund"],
-    pnpm: ["install", "--no-frozen-lockfile", "--config.confirmModulesPurge=false"],
-    yarn: ["install"],
-    bun: ["install"],
-  };
-  // We change package.json on purpose, so a frozen/immutable lockfile (the CI default) must be off.
-  return run(cmd, [...pre, ...args[project.pm]], project.root, { YARN_ENABLE_IMMUTABLE_INSTALLS: "false" });
+  let args: string[];
+  if (opts.frozen) {
+    args = {
+      npm: ["ci", "--no-audit", "--no-fund"],
+      pnpm: ["install", "--frozen-lockfile"],
+      yarn: isYarnBerry(project) ? ["install", "--immutable"] : ["install", "--frozen-lockfile"],
+      bun: ["install", "--frozen-lockfile"],
+    }[project.pm];
+  } else {
+    args = {
+      npm: ["install", "--no-audit", "--no-fund", ...(opts.specs ?? [])],
+      pnpm: ["install", "--no-frozen-lockfile", "--config.confirmModulesPurge=false"],
+      yarn: ["install"],
+      bun: ["install"],
+    }[project.pm];
+  }
+  // We change package.json on purpose, so a frozen/immutable lockfile (the CI default) must be off unless asked for.
+  return run(cmd, [...pre, ...args], project.root, opts.frozen ? {} : { YARN_ENABLE_IMMUTABLE_INSTALLS: "false" });
 }
 
 export interface RegistryVersion {

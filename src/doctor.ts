@@ -197,6 +197,13 @@ export async function diagnose(project: Project): Promise<Report> {
     });
   }
 
+  const npmrc = join(project.root, ".npmrc");
+  if (project.pm === "npm" && existsSync(npmrc) && /^\s*legacy-peer-deps\s*=\s*true/m.test(readFileSync(npmrc, "utf8"))) {
+    findings.push({
+      level: "info",
+      title: "Your .npmrc sets legacy-peer-deps=true, which turns off peer checks for every package. With the overrides below you can remove it.",
+    });
+  }
   if (plan.overrides.length && project.pm === "npm") {
     findings.push({
       level: "info",

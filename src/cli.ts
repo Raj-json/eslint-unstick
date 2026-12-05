@@ -88,6 +88,7 @@ async function main(): Promise<number> {
 interface Snapshot {
   files: Map<string, string | null>;
   hadNodeModules: boolean;
+  hadLockfile: boolean;
 }
 
 function snapshot(project: Project): Snapshot {
@@ -98,17 +99,23 @@ function snapshot(project: Project): Snapshot {
     const abs = join(project.root, p);
     files.set(abs, existsSync(abs) ? readFileSync(abs, "utf8") : null);
   }
-  return { files, hadNodeModules: existsSync(join(project.root, "node_modules")) };
+  const hadLockfile = [...files].some(([abs, text]) => text !== null && /lock|shrinkwrap/.test(abs));
+  return { files, hadNodeModules: existsSync(join(project.root, "node_modules")), hadLockfile };
 }
 
 async function rollback(project: Project, snap: Snapshot, why: string): Promise<number> {
   step(c.red(`Rolling back: ${why}`));
-  for (const [abs, text] of snap.files) {
-    if (text === null) rmSync(abs, { force: true });
-    else writeFileSync(abs, text);
-  }
+  const restore = () => {
+    for (const [abs, text] of snap.files) {
+      if (text === null) rmSync(abs, { force: true });
+      else writeFileSync(abs, text);
+    }
+  };
+  restore();
   if (snap.hadNodeModules) {
-    const r = await install(project);
+    // Frozen install: rebuild node_modules from the restored lockfile without rewriting it.
+    const r = await install(project, { frozen: snap.hadLockfile });
+    restore();
     log(r.code === 0 ? "  Restored files and reinstalled your previous dependencies." : c.red(`  Files restored, but reinstall failed: run \`${project.pm} install\`.`));
   } else {
     rmSync(join(project.root, "node_modules"), { recursive: true, force: true });
@@ -183,7 +190,15 @@ async function fix(project: Project, report: Report, args: Args): Promise<number
   let after: LintRun;
   for (;;) {
     step(`Installing with ${project.pm}`);
-    const inst = await install(project);
+    let inst = await install(project);
+    // npm sometimes can't swap several interlocked packages in place (ERESOLVE). Naming them lets it
+    // replace them as a group. Fallback only: npm then rewrites those ranges to the installed versions.
+    const specs = Object.entries(plan.ranges).map(([n, r]) => `${n}@${r}`);
+    if (wrapped && !project.direct[COMPAT_PKG]) specs.push(`${COMPAT_PKG}@${COMPAT_RANGE}`);
+    if (inst.code !== 0 && project.pm === "npm" && specs.length && /ERESOLVE/.test(inst.stderr + inst.stdout)) {
+      log(c.yellow("  npm couldn't upgrade these packages in place; retrying with them named explicitly"));
+      inst = await install(project, { specs });
+    }
     if (inst.code !== 0) {
       log(c.red(`  Install failed:\n${tail(inst)}`));
       return rollback(project, snap, "install failed");
