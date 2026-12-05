@@ -2,10 +2,11 @@
 import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { diagnose, type Report } from "./doctor.js";
-import { crashSummary, install, runEslint, type LintRun, type RunResult } from "./exec.js";
+import semver from "semver";
+import { crashSummary, install, pruneNpmLockfile, runEslint, type LintRun, type RunResult } from "./exec.js";
 import { wrapConfig } from "./fix/config.js";
 import { editPackageJson } from "./fix/package-json.js";
-import { COMPAT_PKG, COMPAT_RANGE, isLegacyApiCrash } from "./knowledge.js";
+import { COMPAT_PKG, COMPAT_RANGE, PROBE_VERSION, isLegacyApiCrash } from "./knowledge.js";
 import { loadProject, type Project } from "./project.js";
 import { compareRuns, isCoreRule } from "./proof.js";
 import { c, lineDiff, log, printFindings, step } from "./ui.js";
@@ -191,13 +192,15 @@ async function fix(project: Project, report: Report, args: Args): Promise<number
   for (;;) {
     step(`Installing with ${project.pm}`);
     let inst = await install(project);
-    // npm sometimes can't swap several interlocked packages in place (ERESOLVE). Naming them lets it
-    // replace them as a group. Fallback only: npm then rewrites those ranges to the installed versions.
-    const specs = Object.entries(plan.ranges).map(([n, r]) => `${n}@${r}`);
-    if (wrapped && !project.direct[COMPAT_PKG]) specs.push(`${COMPAT_PKG}@${COMPAT_RANGE}`);
-    if (inst.code !== 0 && project.pm === "npm" && specs.length && /ERESOLVE/.test(inst.stderr + inst.stdout)) {
-      log(c.yellow("  npm couldn't upgrade these packages in place; retrying with them named explicitly"));
-      inst = await install(project, { specs });
+    // npm sometimes can't move several interlocked packages at once from the existing lockfile (ERESOLVE).
+    // Retry once after removing just the lockfile entries that pin them.
+    if (inst.code !== 0 && project.pm === "npm" && /ERESOLVE/.test(inst.stderr + inst.stdout)) {
+      const names = new Set(["eslint", ...Object.keys(plan.ranges), ...plan.overrides]);
+      const pruned = pruneNpmLockfile(project.root, names, (peer) => semver.satisfies(PROBE_VERSION, peer, { includePrerelease: true }));
+      if (pruned) {
+        log(c.yellow(`  npm couldn't upgrade in place; re-resolving the ${pruned} lockfile entries that pin ESLint 9 and retrying`));
+        inst = await install(project);
+      }
     }
     if (inst.code !== 0) {
       log(c.red(`  Install failed:\n${tail(inst)}`));

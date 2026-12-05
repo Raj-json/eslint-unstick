@@ -102,6 +102,7 @@ It adds a thin wrapper around each rule's `context`. On the test projects there 
 ## Limits
 
 - **eslintrc configs:** ESLint 10 can't load `.eslintrc*` at all. The tool stops and points you to `npx @eslint/migrate-config`.
+- **Configs that use `FlatCompat`** (eslintrc-style `extends` inside a flat config): the known case, `compat.extends("eslint:recommended")`, is detected up front with a one-line fix. Other FlatCompat setups can still fail on ESLint 10. If they do, the tool rolls everything back and shows the error.
 - **Monorepos:** only the root `package.json` is checked. Run it in each workspace that has its own ESLint setup.
 - **Yarn Plug'n'Play** isn't supported yet (the tool needs `node_modules`).
 - **Switching to forks** (`eslint-plugin-import-x`, `eslint-plugin-jsx-a11y-x`, `@eslint-react/eslint-plugin`) isn't automated. The doctor lists them as alternatives.

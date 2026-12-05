@@ -1,6 +1,6 @@
 {
   "name": "eslint-unstick",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Upgrade to ESLint 10 when your plugins have not released support yet. Diagnoses the blockers, applies the smallest fix, and proves your lint results did not change.",
   "author": "Raj Bhardwaj",
   "license": "MIT",

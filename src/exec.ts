@@ -1,5 +1,5 @@
 import { spawn, spawnSync } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -50,8 +50,6 @@ export function pmCommand(project: Project): [string, string[]] {
 export interface InstallOptions {
   /** Reinstall exactly what the lockfile says, without touching it (used for rollback). */
   frozen?: boolean;
-  /** npm only: name the changed packages so npm replaces them as a group (avoids ERESOLVE on in-place upgrades). */
-  specs?: string[];
 }
 
 export async function install(project: Project, opts: InstallOptions = {}): Promise<RunResult> {
@@ -66,7 +64,7 @@ export async function install(project: Project, opts: InstallOptions = {}): Prom
     }[project.pm];
   } else {
     args = {
-      npm: ["install", "--no-audit", "--no-fund", ...(opts.specs ?? [])],
+      npm: ["install", "--no-audit", "--no-fund"],
       pnpm: ["install", "--no-frozen-lockfile", "--config.confirmModulesPurge=false"],
       yarn: ["install"],
       bun: ["install"],
@@ -161,4 +159,36 @@ export async function runEslint(project: Project): Promise<LintRun> {
   } finally {
     rmSync(outDir, { recursive: true, force: true });
   }
+}
+
+/**
+ * npm resolves an upgrade starting from the existing lockfile, and can hit ERESOLVE when several
+ * interlocked packages (eslint, @eslint/js, typescript-eslint, ...) all have to move at once.
+ * Remove only the lockfile entries that pin those packages: the ones being changed, and any whose
+ * eslint peer range excludes the target. npm then resolves just those again; everything else stays pinned.
+ * Returns how many entries were removed (0 if there is no v2/v3 npm lockfile).
+ */
+export function pruneNpmLockfile(root: string, names: Set<string>, allowsTarget: (peer: string) => boolean): number {
+  const lockPath = join(root, "package-lock.json");
+  let text: string;
+  try {
+    text = readFileSync(lockPath, "utf8");
+  } catch {
+    return 0;
+  }
+  const lock = JSON.parse(text) as { packages?: Record<string, { peerDependencies?: Record<string, string> }> };
+  if (!lock.packages) return 0;
+  let removed = 0;
+  for (const [key, entry] of Object.entries(lock.packages)) {
+    if (!key) continue; // root project
+    const name = key.split("node_modules/").pop()!;
+    const peer = entry.peerDependencies?.eslint;
+    if (names.has(name) || (peer && !allowsTarget(peer))) {
+      delete lock.packages[key];
+      removed++;
+    }
+  }
+  const indent = /^(\s+)"/m.exec(text)?.[1] ?? "  ";
+  writeFileSync(lockPath, JSON.stringify(lock, null, indent) + "\n");
+  return removed;
 }

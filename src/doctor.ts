@@ -132,6 +132,14 @@ export async function diagnose(project: Project): Promise<Report> {
     findings.push({ level: "ok", title: `Flat config: ${project.configFile}` });
   }
 
+  if (/\bFlatCompat\b/.test(configText) && /["']eslint:recommended["']/.test(configText)) {
+    block('FlatCompat loads "eslint:recommended", which fails on ESLint 10', [
+      'Error you would get: ESLint configuration in » eslint:recommended is invalid: Unexpected top-level property "name".',
+      "@eslint/js 10's recommended config has a `name` field that the eslintrc validator (even @eslint/eslintrc 3.3.7) rejects.",
+      'Fix (one line): remove "eslint:recommended" from compat.extends(...) and add js.configs.recommended (from @eslint/js) to your config array instead. Then re-run eslint-unstick.',
+    ]);
+  }
+
   // --- plugins / configs with a peer range that excludes ESLint 10 --------
   const candidates = Object.keys(project.direct).filter((n) => !(n in BUMP_WITH_ESLINT));
   const statuses = (await Promise.all(candidates.map((n) => peerStatus(project, n)))).filter(
