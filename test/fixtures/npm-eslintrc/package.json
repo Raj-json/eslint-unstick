@@ -1,0 +1,2 @@
+{ "name": "fx-npm-eslintrc", "private": true,
+  "devDependencies": { "eslint": "^8.57.0", "eslint-config-airbnb": "^19.0.4", "eslint-plugin-react": "^7.37.5" } }
