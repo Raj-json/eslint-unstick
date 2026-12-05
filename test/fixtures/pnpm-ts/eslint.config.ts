@@ -7,7 +7,7 @@ const config: Linter.Config[] = [
   js.configs.recommended,
   { ...react.configs.flat.recommended, settings: { react: { version: "detect" } } },
   jsxA11y.flatConfigs.strict,
-  { languageOptions: { globals: { document: "readonly" } } },
+  { files: ["**/*.jsx"], languageOptions: { globals: { document: "readonly" } } },
 ];
 
 export default config;

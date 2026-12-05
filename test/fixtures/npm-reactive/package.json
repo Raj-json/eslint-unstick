@@ -1,0 +1,2 @@
+{ "name": "fx-npm-reactive", "private": true, "type": "module",
+  "devDependencies": { "eslint": "^9.39.0", "eslint-plugin-react": "^7.37.5" } }

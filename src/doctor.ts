@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import semver from "semver";
 import { registryInfo } from "./exec.js";
@@ -147,11 +147,19 @@ export async function diagnose(project: Project): Promise<Report> {
       return;
     }
 
-    plan.overrides.push(s.name);
     if (known?.alternative) detail.push(`Long-term: consider ${known.alternative}.`);
     if (known?.eslintrcOnly) {
       detail.push("This is an eslintrc-era shareable config. If you load it through FlatCompat, the proof run will tell you whether it still works.");
     }
+    if (project.pm === "yarn" || project.pm === "bun") {
+      findings.push({ level: "warn", title: `${s.name}: no release supports ESLint 10 yet (${project.pm} only warns about this)`, detail });
+      return;
+    }
+    if (overrideApplied(project, s.name)) {
+      findings.push({ level: "ok", title: `${s.name}: no release supports ESLint 10 yet; already allowed via ${overrideMechanism(project)}` });
+      return;
+    }
+    plan.overrides.push(s.name);
     findings.push({
       level: "fix",
       title: `${s.name}: no release supports ESLint 10 yet; allow it via ${overrideMechanism(project)}`,
@@ -167,20 +175,14 @@ export async function diagnose(project: Project): Promise<Report> {
     });
   }
 
-  if (plan.overrides.length && project.pm !== "npm") {
-    const pmNote =
-      project.pm === "yarn"
-        ? "yarn only warns about peer mismatches, so this won't block your install; nothing to override."
-        : project.pm === "pnpm"
-          ? "pnpm only warns about peer mismatches by default; the override just silences the warning."
-          : "bun does not enforce peer ranges; nothing to override.";
-    findings.push({ level: "info", title: pmNote });
-  }
   if (plan.overrides.length && project.pm === "npm") {
     findings.push({
       level: "info",
-      title: "Without overrides, `npm install` fails with ERESOLVE on these peers.",
+      title: "Without overrides, npm fails with ERESOLVE on these peers: always on a fresh install, and on `npm ci` / the next `npm install <pkg>` even when your local upgrade only warned.",
     });
+  }
+  if (plan.overrides.length && project.pm === "pnpm") {
+    findings.push({ level: "info", title: "pnpm only warns about peer mismatches by default; the rule just silences the warning." });
   }
 
   // --- runtime crash predictions ---------------------------------------------
@@ -216,9 +218,23 @@ export async function diagnose(project: Project): Promise<Report> {
     findings.push({ level: "info", title: "Yarn Berry detected: peer warnings can be silenced with `packageExtensions` if you want." });
   }
 
-  const healthy =
-    !blocked && onTarget && !capped.length && !plan.wrapPredicted && !Object.keys(plan.ranges).length;
+  const healthy = !blocked && onTarget && !findings.some((f) => f.level === "fix");
   return { findings, plan, blocked, healthy };
+}
+
+/** Has a previous run (or the user) already allowed this package's eslint peer? */
+function overrideApplied(project: Project, name: string): boolean {
+  if (project.pm === "npm") {
+    const o = project.pkg.overrides?.[name];
+    return !!o && typeof o === "object" && "eslint" in o;
+  }
+  if (project.pm === "pnpm") {
+    const key = `${name}>eslint`;
+    if (project.pkg.pnpm?.peerDependencyRules?.allowedVersions?.[key]) return true;
+    const ws = join(project.root, "pnpm-workspace.yaml");
+    return existsSync(ws) && readFileSync(ws, "utf8").includes(key);
+  }
+  return false;
 }
 
 export function overrideMechanism(project: Project): string {

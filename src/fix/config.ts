@@ -59,7 +59,8 @@ export function wrapConfig(source: string): WrapResult {
   // The new import/require is inserted as text, not spliced into the AST:
   // recast reprints neighbouring statements on splice (e.g. `"use strict";;`).
   const insert = cjs ? requireInsertion(program, source) : importInsertion(body);
-  const code = generateCode(mod).code;
+  let code = generateCode(mod).code;
+  if (source.endsWith("\n") && !code.endsWith("\n")) code += "\n";
   if (!insert) return { changed: true, code };
   const lines = code.split("\n");
   lines.splice(insert.afterLine, 0, insert.text);

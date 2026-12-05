@@ -50,11 +50,12 @@ export async function install(project: Project): Promise<RunResult> {
   const [cmd, pre] = pmCommand(project);
   const args: Record<Project["pm"], string[]> = {
     npm: ["install", "--no-audit", "--no-fund"],
-    pnpm: ["install", "--config.confirmModulesPurge=false"],
+    pnpm: ["install", "--no-frozen-lockfile", "--config.confirmModulesPurge=false"],
     yarn: ["install"],
     bun: ["install"],
   };
-  return run(cmd, [...pre, ...args[project.pm]], project.root, { CI: "1" });
+  // We change package.json on purpose, so a frozen/immutable lockfile (the CI default) must be off.
+  return run(cmd, [...pre, ...args[project.pm]], project.root, { YARN_ENABLE_IMMUTABLE_INSTALLS: "false" });
 }
 
 /**
@@ -75,6 +76,16 @@ export async function registryInfo(
   } catch {
     return undefined;
   }
+}
+
+/** The informative line of an ESLint crash ("Oops! Something went wrong!" is not). */
+export function crashSummary(output: string): string {
+  const lines = output.split("\n").map((l) => l.trim()).filter(Boolean);
+  return (
+    lines.find((l) => /Error|error:|is not a function|Cannot |ignored/.test(l) && !/^Oops/.test(l)) ??
+    lines.find((l) => !/^Oops|^ESLint: /.test(l)) ??
+    ""
+  );
 }
 
 export interface LintMessage {

@@ -56,6 +56,10 @@ module.exports = [{ plugins: { react } }];
     expect(r.code).toMatch(/import \{ includeIgnoreFile, fixupConfigRules \} from "@eslint\/compat"/);
   });
 
+  it("keeps the trailing newline", () => {
+    expect(wrapConfig(`export default [{}];\n`).code).toBe(`import { fixupConfigRules } from "@eslint/compat";\nexport default fixupConfigRules([{}]);\n`);
+  });
+
   it("is idempotent", () => {
     const once = wrapConfig(`export default [{}];\n`).code;
     const twice = wrapConfig(once);
