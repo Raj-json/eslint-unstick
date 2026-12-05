@@ -1,7 +1,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import semver from "semver";
-import { registryInfo } from "./exec.js";
+import { registryVersions } from "./exec.js";
 import {
   BUMP_WITH_ESLINT,
   ESLINT10_NODE,
@@ -55,7 +55,7 @@ async function peerStatus(project: Project, name: string): Promise<PeerStatus | 
   }
   // Not installed: only ask the registry about packages that look ESLint-related.
   if (!/eslint/.test(name)) return undefined;
-  const reg = await registryInfo(name, declared);
+  const reg = (await registryVersions(name, declared, project.root)).at(-1);
   const peer = reg?.peerDependencies?.eslint;
   return peer ? { name, declared, version: reg?.version, peer, source: "registry" } : undefined;
 }
@@ -106,6 +106,17 @@ export async function diagnose(project: Project): Promise<Report> {
     }
   }
 
+  if (existsSync(join(project.root, ".pnp.cjs"))) {
+    block("Yarn Plug'n'Play is not supported yet", ["eslint-unstick reads and runs packages from node_modules. Use `nodeLinker: node-modules`, or apply the fix by hand (see README)."]);
+  }
+  if (project.pkg.workspaces || existsSync(join(project.root, "pnpm-workspace.yaml"))) {
+    findings.push({
+      level: "warn",
+      title: "Monorepo detected: only the root package.json is checked and edited",
+      detail: ["ESLint packages declared in workspace packages are not upgraded or overridden. Run eslint-unstick in each workspace that has its own ESLint setup."],
+    });
+  }
+
   // --- config format -------------------------------------------------------
   if (project.legacyConfigFiles.length) {
     block(`Legacy eslintrc config found: ${project.legacyConfigFiles.join(", ")}`, [
@@ -129,21 +140,25 @@ export async function diagnose(project: Project): Promise<Report> {
   const capped = statuses.filter((s) => !allowsTarget(s.peer!));
   const fine = statuses.filter((s) => allowsTarget(s.peer!));
 
-  const latest = await Promise.all(capped.map((s) => registryInfo(s.name, "latest")));
+  // Smallest newer release that allows ESLint 10, so a fix never pulls in more change than needed.
+  const newer = await Promise.all(
+    capped.map((s) => (s.version ? registryVersions(s.name, `>${s.version}`, project.root) : Promise.resolve([]))),
+  );
   capped.forEach((s, i) => {
     const known = KNOWN[s.name];
-    const l = latest[i];
-    const lPeer = l?.peerDependencies?.eslint;
+    const candidates = newer[i].filter((v) => v.peerDependencies?.eslint && allowsTarget(v.peerDependencies.eslint));
+    const sameMajor = candidates.find((v) => s.version && semver.major(v.version) === semver.major(s.version));
+    const l = sameMajor ?? candidates[0];
     const detail: string[] = [`peer eslint "${s.peer}" (${s.name}@${s.version ?? s.declared})`];
     if (known) detail.push(known.why);
     if (known?.link) detail.push(`Upstream: ${known.link}`);
 
-    if (l && lPeer && allowsTarget(lPeer) && l.version !== s.version) {
+    if (l) {
       const range = `^${l.version}`;
       plan.ranges[s.name] = range;
       const major = s.version && semver.major(l.version) !== semver.major(s.version);
       if (major) detail.push(`⚠ ${s.version} → ${l.version} is a major upgrade: read its changelog.`);
-      findings.push({ level: "fix", title: `${s.name}: upgrade to ${range} (that release supports ESLint 10)`, detail });
+      findings.push({ level: "fix", title: `${s.name}: upgrade to ${range} (the first release that supports ESLint 10)`, detail });
       return;
     }
 

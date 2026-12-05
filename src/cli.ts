@@ -111,7 +111,8 @@ async function rollback(project: Project, snap: Snapshot, why: string): Promise<
     const r = await install(project);
     log(r.code === 0 ? "  Restored files and reinstalled your previous dependencies." : c.red(`  Files restored, but reinstall failed: run \`${project.pm} install\`.`));
   } else {
-    log("  Restored files.");
+    rmSync(join(project.root, "node_modules"), { recursive: true, force: true });
+    log("  Restored files and removed the node_modules this run created.");
   }
   return 1;
 }
@@ -122,7 +123,7 @@ function tail(r: RunResult, n = 25): string {
 
 function describeRun(run: LintRun): string {
   const files = new Set(run.messages.map((m) => m.file)).size;
-  return `ESLint ${run.eslintVersion}: ${run.messages.length} problem(s) in ${files} file(s), ${(run.ms / 1000).toFixed(1)}s`;
+  return `ESLint ${run.eslintVersion}: ${run.messages.length} problem(s) in ${files} file(s)`;
 }
 
 async function fix(project: Project, report: Report, args: Args): Promise<number> {
@@ -131,8 +132,8 @@ async function fix(project: Project, report: Report, args: Args): Promise<number
   const configText = configPath ? readFileSync(configPath, "utf8") : "";
 
   const extraDevDeps = (wrap: boolean): Record<string, string> => (wrap ? { [COMPAT_PKG]: COMPAT_RANGE } : {});
-  const plannedPkg = editPackageJson(project.pkgText, plan, project.pm, extraDevDeps(plan.wrapPredicted));
   const plannedConfig = plan.wrapPredicted ? wrapConfig(configText) : undefined;
+  const plannedPkg = editPackageJson(project.pkgText, plan, project.pm, extraDevDeps(!!plannedConfig?.changed));
 
   if (args.dryRun) {
     step("Planned edits (dry run, nothing written)");
@@ -219,12 +220,9 @@ async function fix(project: Project, report: Report, args: Args): Promise<number
     return 0;
   }
   const cmp = compareRuns(before.messages, after.messages);
-  const slower = before.ms > 0 ? ((after.ms - before.ms) / before.ms) * 100 : 0;
-  const timing = c.dim(`  Time: ${(before.ms / 1000).toFixed(1)}s → ${(after.ms / 1000).toFixed(1)}s (${slower >= 0 ? "+" : ""}${slower.toFixed(0)}%)`);
   if (cmp.identical) {
     log(c.green(`  ✔ Identical results: the same ${after.messages.length} problem(s) on ESLint ${before.eslintVersion} and ${after.eslintVersion}.`));
     if (cmp.reworded) log(c.dim(`    (${cmp.reworded} message(s) are worded differently, same rule and location.)`));
-    log(timing);
     log(c.dim(`\n  Review with \`git diff\`, then commit.`));
     return 0;
   }
@@ -239,7 +237,6 @@ async function fix(project: Project, report: Report, args: Args): Promise<number
   } else {
     log(c.yellow("  Some differences come from plugin rules. Review these before committing."));
   }
-  log(timing);
   return 0;
 }
 

@@ -18,7 +18,8 @@ export function run(cmd: string, args: string[], cwd: string, env?: NodeJS.Proce
     const child = spawn(cmd, args, {
       cwd,
       env: { ...process.env, ...env },
-      shell: process.platform === "win32",
+      // .cmd shims (npm, pnpm, yarn) need a shell on Windows; node itself must not get one (paths with spaces).
+      shell: process.platform === "win32" && cmd !== process.execPath,
     });
     let stdout = "";
     let stderr = "";
@@ -58,23 +59,25 @@ export async function install(project: Project): Promise<RunResult> {
   return run(cmd, [...pre, ...args[project.pm]], project.root, { YARN_ENABLE_IMMUTABLE_INSTALLS: "false" });
 }
 
+export interface RegistryVersion {
+  version: string;
+  peerDependencies?: Record<string, string>;
+}
+
 /**
- * Latest published version (within `range`) and its peer deps, from the npm
- * registry. Undefined when offline or the package is unknown.
+ * Published versions matching `range` with their peer deps, oldest first.
+ * Runs in the project dir so its .npmrc (private registries, auth) applies.
+ * Empty when offline or unknown.
  */
-export async function registryInfo(
-  name: string,
-  range = "latest",
-): Promise<{ version: string; peerDependencies?: Record<string, string> } | undefined> {
-  const r = await run("npm", ["view", `${name}@${range}`, "version", "peerDependencies", "--json"], tmpdir());
-  if (r.code !== 0 || !r.stdout.trim()) return undefined;
+export async function registryVersions(name: string, range: string, cwd: string): Promise<RegistryVersion[]> {
+  const r = await run("npm", ["view", `${name}@${range}`, "version", "peerDependencies", "--json"], cwd);
+  if (r.code !== 0 || !r.stdout.trim()) return [];
   try {
-    let data = JSON.parse(r.stdout);
-    if (Array.isArray(data)) data = data[data.length - 1];
-    if (typeof data === "string") return { version: data };
-    return data;
+    const data = JSON.parse(r.stdout);
+    const list: (RegistryVersion | string)[] = Array.isArray(data) ? data : [data];
+    return list.map((d) => (typeof d === "string" ? { version: d } : d));
   } catch {
-    return undefined;
+    return [];
   }
 }
 

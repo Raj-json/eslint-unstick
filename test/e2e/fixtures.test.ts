@@ -66,6 +66,11 @@ describe.concurrent("eslint-unstick --fix", () => {
         expect(configAfter).toBe(configBefore);
       }
 
+      if (tc.name === "npm-cjs") {
+        // Upgrades to the FIRST release that allows ESLint 10 (7.1.0), not the latest.
+        expect(JSON.parse(read(dir, "package.json")).devDependencies["eslint-plugin-react-hooks"]).toBe("^7.1.0");
+      }
+
       if (tc.install === NPM) {
         rmSync(join(dir, "node_modules"), { recursive: true });
         const ci = sh("npm", ["ci", "--no-audit", "--no-fund"], dir);
