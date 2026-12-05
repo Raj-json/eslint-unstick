@@ -180,6 +180,15 @@ export async function diagnose(project: Project): Promise<Report> {
     findings.push({ level: "fix", title: `${id} ${tops}, no newer release → allow via ${overrideMechanism(project)}`, detail });
   });
 
+  for (const s of fine) {
+    if (overrideApplied(project, s.name)) {
+      findings.push({
+        level: "info",
+        title: `${s.name}@${s.version} now allows ESLint 10: you can remove its eslint override from package.json`,
+      });
+    }
+  }
+
   if (fine.length) {
     findings.push({
       level: "ok",

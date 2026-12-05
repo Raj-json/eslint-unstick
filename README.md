@@ -1,64 +1,76 @@
 # eslint-unstick
 
-Get onto **ESLint 10** when your plugins haven't caught up yet, and get proof that your lint results didn't change.
+Upgrade to **ESLint 10** even though `eslint-plugin-react`, `eslint-plugin-jsx-a11y`, or `eslint-plugin-import` haven't released support for it yet. It applies the smallest fix that works and shows that your lint results stayed the same.
+
+[![npm](https://img.shields.io/npm/v/eslint-unstick)](https://www.npmjs.com/package/eslint-unstick)
+[![CI](https://github.com/Raj-json/eslint-unstick/actions/workflows/ci.yml/badge.svg)](https://github.com/Raj-json/eslint-unstick/actions/workflows/ci.yml)
+[![license](https://img.shields.io/npm/l/eslint-unstick)](LICENSE)
+
+![eslint-unstick checks a React project, upgrades it to ESLint 10, and shows the same 11 lint problems before and after](docs/demo.gif)
 
 ```sh
-npx eslint-unstick          # diagnose (read-only)
-npx eslint-unstick --fix    # apply the minimal fix, reinstall, prove it
+npx eslint-unstick          # shows what blocks ESLint 10, changes nothing
+npx eslint-unstick --fix    # applies the fix, reinstalls, compares lint results
 ```
 
-## The problem
+## Is this your problem?
 
-ESLint 10 shipped in February 2026, but several widely used plugins still haven't released support for it:
+You bump ESLint to 10 and hit one of these:
 
-| package | peer range | status |
+```
+npm error code ERESOLVE
+npm error While resolving: eslint-plugin-import@2.32.0
+npm error Found: eslint@10.16.0
+```
+
+```
+TypeError: Error while loading rule 'react/display-name': contextOrFilename.getFilename is not a function
+```
+
+There are two separate causes:
+
+1. **The plugins' peer ranges stop at ESLint 9**, so npm refuses to install. Watch out: if you bump `eslint` in a project that already has a lockfile, npm only *warns* and finishes. The failure shows up later, when CI runs `npm ci` or when someone runs `npm install <anything>`.
+2. **ESLint 10 removed old rule APIs** such as `context.getFilename()`. Most plugin rules don't use them. `eslint-plugin-react`'s `settings.react.version: "detect"` does, and crashes.
+
+![Bumping ESLint to 10: npm only warns, then eslint crashes on getFilename, then npm ci fails with ERESOLVE](docs/problem.gif)
+
+| Plugin | Allows ESLint up to | Status |
 |---|---|---|
-| `eslint-plugin-react` 7.37.5 | `… \|\| ^9.7` | no release since 2025-04 ([#3977](https://github.com/jsx-eslint/eslint-plugin-react/issues/3977)) |
-| `eslint-plugin-jsx-a11y` 6.10.2 | `… \|\| ^9` | no release since 2024-10 ([#1081](https://github.com/jsx-eslint/eslint-plugin-jsx-a11y/pull/1081)) |
-| `eslint-plugin-import` 2.32.0 | `… \|\| ^9` | fixed on main, unreleased ([#3227](https://github.com/import-js/eslint-plugin-import/issues/3227)) |
+| `eslint-plugin-react` 7.37.5 | `^9.7` | last release 2025-04 · [#3977](https://github.com/jsx-eslint/eslint-plugin-react/issues/3977) |
+| `eslint-plugin-jsx-a11y` 6.10.2 | `^9` | last release 2024-10 · [#1081](https://github.com/jsx-eslint/eslint-plugin-jsx-a11y/pull/1081) |
+| `eslint-plugin-import` 2.32.0 | `^9` | support merged, not released · [#3227](https://github.com/import-js/eslint-plugin-import/issues/3227) |
 
-That causes two separate failures:
-
-1. **npm refuses the install** (`ERESOLVE`). The nasty version: bumping `eslint` locally *looks* fine (npm only warns while it updates an existing lockfile), then `npm ci` fails in CI, and so does your next `npm install <anything>`.
-2. **Some rules crash at runtime.** ESLint 10 removed the old `context.getFilename()`, `context.getScope()`, and similar methods. For example, `eslint-plugin-react` with `settings.react.version: "detect"` dies with
-   `TypeError: Error while loading rule 'react/display-name': contextOrFilename.getFilename is not a function`.
-
-Both have small known fixes (peer overrides, and `fixupConfigRules` from `@eslint/compat`), but they're scattered across issue threads, and you can't easily tell whether applying them changed what your linter reports.
+The doctor reads the peer ranges straight from your installed packages and the npm registry, so it isn't limited to these three plugins.
 
 ## What `--fix` does
 
-1. **Baseline:** lints your project with what's installed now (e.g. ESLint 9) and records every problem.
-2. **Edits only what's needed:**
-   - bumps `eslint` (and `@eslint/js`) to `^10.0.0`
-   - if a plugin has a newer release that supports ESLint 10, upgrades it (it warns on major bumps)
-   - otherwise allows its peer range: npm `overrides` (`"eslint": "$eslint"`) or pnpm `peerDependencyRules`. Yarn and bun only warn, so nothing is written for them.
-   - wraps your config export as `fixupConfigRules(...)` (and adds `@eslint/compat`), but **only** when a crash is predicted or ESLint 10 actually crashes on a removed context API
-3. **Reinstalls** with your package manager, lints again, and **compares** results by file, line, column, rule, and severity.
-4. **Rolls back** `package.json`, the lockfile, the config, and `node_modules` if the install fails or ESLint 10 can't run.
+1. **Baseline.** Lints the project with what's installed now and records every problem.
+2. **Edits the minimum:**
 
-```
-→ Baseline: linting with your current install
-  ESLint 9.39.5: 11 problem(s) in 2 file(s), 0.6s
+   | Situation | Change |
+   |---|---|
+   | `eslint` / `@eslint/js` below 10 | set to `^10.0.0` |
+   | A newer plugin release supports ESLint 10 | upgrade to the **first** such release, not the latest (warns if it's a new major) |
+   | No release supports ESLint 10 | npm: `"overrides": { "<plugin>": { "eslint": "$eslint" } }` · pnpm: `peerDependencyRules.allowedVersions` · yarn / bun: nothing (they only warn) |
+   | ESLint 10 would crash on a removed API | wrap the config export in `fixupConfigRules(...)` from `@eslint/compat` |
 
-→ Editing files
-  ✎ package.json
-  ✎ eslint.config.mjs (export wrapped in fixupConfigRules: eslint-plugin-react with
-    `settings.react.version: "detect"` crashes on ESLint 10 (context.getFilename is not a function))
+   The config is only touched when needed: when the doctor predicts a crash, or when ESLint 10 actually crashes on a removed API after the install.
+3. **Reinstalls** with your package manager and lints again.
+4. **Compares** both runs by file, line, column, rule and severity:
 
-→ Installing with npm
-  done
+   ```
+   → Proof
+     ✔ Identical results: the same 11 problem(s) on ESLint 9.39.5 and 10.16.0.
+   ```
 
-→ Linting after the upgrade
-  ESLint 10.16.0: 11 problem(s) in 2 file(s), 0.4s
+   If results differ, it lists each difference and says whether it comes from a **core rule** (expected: ESLint 10 changed some core rules and the recommended set) or a **plugin rule** (worth a closer look).
+5. **Rolls back** `package.json`, your lockfile, your ESLint config and `node_modules` if the install fails or ESLint 10 can't run.
 
-→ Proof
-  ✔ Identical results: the same 11 problem(s) on ESLint 9.39.5 and 10.16.0.
-```
+To see the planned edits without writing anything, run `npx eslint-unstick --fix --dry-run`.
 
-The whole config change is one wrapper around your existing export:
+### The config change
 
 ```diff
- import importPlugin from "eslint-plugin-import";
  import globals from "globals";
 +import { fixupConfigRules } from "@eslint/compat";
 
@@ -71,30 +83,55 @@ The whole config change is one wrapper around your existing export:
 +]));
 ```
 
-Why wrap the export instead of each plugin? Shareable configs like `react.configs.flat.recommended` contain the raw plugin object, and ESLint rejects two different objects registered under the same plugin name. `fixupConfigRules` caches its wrappers, so every reference ends up pointing at the same wrapped plugin.
+Why wrap the whole export instead of each plugin? Shareable configs like `react.configs.flat.recommended` contain the plugin object itself, and ESLint throws if the same plugin name points to two different objects. `fixupConfigRules` caches its wrapper, so every reference gets the same wrapped plugin.
 
-If results differ, the tool lists the differences and separates **core-rule** changes (expected: ESLint 10 changed some core rules and the recommended set) from **plugin-rule** changes (worth reviewing).
+## FAQ
 
-`--dry-run` prints the planned diffs without touching anything.
+**Why not just use `--legacy-peer-deps`?**
+It turns off peer checks for *every* package, it has to be passed on every install (or set in `.npmrc`), and it doesn't fix the `getFilename` crash. The overrides written here only cover the one peer of the plugins that need it.
 
-## What it won't do
+**Do I keep this forever?**
+No. When a plugin releases ESLint 10 support, run `npx eslint-unstick` again. It tells you which overrides you can remove. The `fixupConfigRules` wrapper can go once no plugin needs it.
 
-- **Migrate eslintrc.** ESLint 10 can't load `.eslintrc*` at all. The doctor stops and points you to `npx @eslint/migrate-config`.
-- **Switch you to forks** (`eslint-plugin-import-x`, `eslint-plugin-jsx-a11y-x`, `@eslint-react/eslint-plugin`). It names them as long-term options. Automated migration is planned for v2.
-- **Fix typescript-eslint vs TypeScript 7.** It flags this, but that's a separate issue.
+**Does it work in CI?**
+After `--fix`, `npm ci` passes. The end-to-end tests check exactly this.
 
-## Supported
+**Does `fixupConfigRules` slow linting down?**
+It adds a thin wrapper around each rule's `context`. On the test projects there was no measurable difference. It hasn't been measured on large codebases yet, so if you have numbers, please open an issue.
 
-- npm, pnpm, yarn (classic and berry), and bun (detected from the `packageManager` field or the lockfile)
-- `eslint.config.{js,mjs,cjs,ts,mts,cts}`, with `export default` or `module.exports`
-- Node `^20.19.0 || ^22.13.0 || >=24` (the same range ESLint 10 requires)
+## Limits
+
+- **eslintrc configs:** ESLint 10 can't load `.eslintrc*` at all. The tool stops and points you to `npx @eslint/migrate-config`.
+- **Monorepos:** only the root `package.json` is checked. Run it in each workspace that has its own ESLint setup.
+- **Yarn Plug'n'Play** isn't supported yet (the tool needs `node_modules`).
+- **Switching to forks** (`eslint-plugin-import-x`, `eslint-plugin-jsx-a11y-x`, `@eslint-react/eslint-plugin`) isn't automated. The doctor lists them as alternatives.
+
+## Requirements
+
+- Node `^20.19.0 || ^22.13.0 || >=24`, the same as ESLint 10
+- npm, pnpm, yarn or bun, detected from the `packageManager` field or the lockfile
+- `eslint.config.{js,mjs,cjs,ts,mts,cts}` using `export default` or `module.exports`
 
 ## Development
 
 ```sh
 npm install
-npm test           # unit tests
-npm run test:e2e   # real installs of every fixture in test/fixtures (needs network)
+npm test            # unit tests
+npm run test:e2e    # real npm / pnpm / yarn installs (needs network)
+demo/record.sh      # re-record the GIFs in docs/ (needs vhs)
 ```
 
-Every fixture in `test/fixtures` starts on ESLint 9. The e2e suite runs `--fix` on each one and asserts four things: ESLint 10 is installed, lint results are identical, `npm ci` passes, and a second run reports nothing to fix. It also asserts that a naive upgrade breaks `npm ci` with `ERESOLVE`.
+Each project in `test/fixtures` starts on ESLint 9. The end-to-end tests run `--fix` on each one and check that:
+
+- ESLint 10 is installed
+- the lint results are identical
+- `npm ci` passes
+- a second run has nothing left to fix
+
+They also check that a plain upgrade breaks `npm ci`.
+
+An 80-second walkthrough video is in [`docs/showcase.mp4`](docs/showcase.mp4).
+
+## License
+
+[MIT](LICENSE) © 2026 Raj Bhardwaj

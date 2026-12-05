@@ -1,7 +1,17 @@
 {
   "name": "eslint-unstick",
   "version": "0.1.0",
-  "description": "Upgrade to ESLint 10 when your plugins haven't caught up: diagnose, apply the minimal safe fix, and prove lint output didn't change.",
+  "description": "Upgrade to ESLint 10 when your plugins have not released support yet. Diagnoses the blockers, applies the smallest fix, and proves your lint results did not change.",
+  "author": "Raj Bhardwaj",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Raj-json/eslint-unstick.git"
+  },
+  "homepage": "https://github.com/Raj-json/eslint-unstick#readme",
+  "bugs": {
+    "url": "https://github.com/Raj-json/eslint-unstick/issues"
+  },
   "type": "module",
   "bin": {
     "eslint-unstick": "dist/cli.js"
@@ -16,17 +26,23 @@
     "build": "tsc -p tsconfig.json",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "vitest run test/unit",
-    "test:e2e": "npm run build && vitest run test/e2e"
+    "test:e2e": "npm run build && vitest run test/e2e",
+    "prepublishOnly": "npm run typecheck && npm test && npm run build"
   },
   "keywords": [
     "eslint",
     "eslint10",
+    "eslint-10",
     "upgrade",
+    "migration",
     "peer-dependencies",
+    "eresolve",
     "eslint-plugin-react",
-    "flat-config"
+    "eslint-plugin-jsx-a11y",
+    "eslint-plugin-import",
+    "flat-config",
+    "fixupConfigRules"
   ],
-  "license": "MIT",
   "dependencies": {
     "magicast": "^0.5.5",
     "semver": "^7.8.6"
