@@ -4,9 +4,9 @@ Upgrade to **ESLint 10** even though `eslint-plugin-react`, `eslint-plugin-jsx-a
 
 [![npm](https://img.shields.io/npm/v/eslint-unstick)](https://www.npmjs.com/package/eslint-unstick)
 [![CI](https://github.com/Raj-json/eslint-unstick/actions/workflows/ci.yml/badge.svg)](https://github.com/Raj-json/eslint-unstick/actions/workflows/ci.yml)
-[![license](https://img.shields.io/npm/l/eslint-unstick)](LICENSE)
+[![license](https://img.shields.io/npm/l/eslint-unstick)](https://github.com/Raj-json/eslint-unstick/blob/main/LICENSE)
 
-![eslint-unstick checks a React project, upgrades it to ESLint 10, and shows the same 11 lint problems before and after](docs/demo.gif)
+![eslint-unstick checks a React project, upgrades it to ESLint 10, and shows the same 11 lint problems before and after](https://raw.githubusercontent.com/Raj-json/eslint-unstick/main/docs/demo.gif)
 
 ```sh
 npx eslint-unstick          # shows what blocks ESLint 10, changes nothing
@@ -32,7 +32,7 @@ There are two separate causes:
 1. **The plugins' peer ranges stop at ESLint 9**, so npm refuses to install. Watch out: if you bump `eslint` in a project that already has a lockfile, npm only *warns* and finishes. The failure shows up later, when CI runs `npm ci` or when someone runs `npm install <anything>`.
 2. **ESLint 10 removed old rule APIs** such as `context.getFilename()`. Most plugin rules don't use them. `eslint-plugin-react`'s `settings.react.version: "detect"` does, and crashes.
 
-![Bumping ESLint to 10: npm only warns, then eslint crashes on getFilename, then npm ci fails with ERESOLVE](docs/problem.gif)
+![Bumping ESLint to 10: npm only warns, then eslint crashes on getFilename, then npm ci fails with ERESOLVE](https://raw.githubusercontent.com/Raj-json/eslint-unstick/main/docs/problem.gif)
 
 | Plugin | Allows ESLint up to | Status |
 |---|---|---|
@@ -130,8 +130,8 @@ Each project in `test/fixtures` starts on ESLint 9. The end-to-end tests run `--
 
 They also check that a plain upgrade breaks `npm ci`.
 
-An 80-second walkthrough video is in [`docs/showcase.mp4`](docs/showcase.mp4).
+An 80-second walkthrough video is in [`docs/showcase.mp4`](https://github.com/Raj-json/eslint-unstick/raw/main/docs/showcase.mp4).
 
 ## License
 
-[MIT](LICENSE) © 2026 Raj Bhardwaj
+[MIT](https://github.com/Raj-json/eslint-unstick/blob/main/LICENSE) © 2026 Raj Bhardwaj
