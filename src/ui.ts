@@ -19,11 +19,11 @@ const ICON: Record<Level, string> = {
   ok: c.green("✔"),
 };
 
-export function printFindings(findings: Finding[]): void {
+export function printFindings(findings: Finding[], details = true): void {
   const order: Level[] = ["blocker", "fix", "warn", "info", "ok"];
   for (const f of [...findings].sort((a, b) => order.indexOf(a.level) - order.indexOf(b.level))) {
     console.log(`${ICON[f.level]} ${f.title}`);
-    for (const d of f.detail ?? []) console.log(c.dim(`    ${d}`));
+    if (details) for (const d of f.detail ?? []) console.log(c.dim(`    ${d}`));
   }
 }
 

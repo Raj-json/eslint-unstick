@@ -66,7 +66,7 @@ async function main(): Promise<number> {
   }
 
   log();
-  printFindings(report.findings);
+  printFindings(report.findings, !args.fix);
   log();
   if (report.blocked) {
     log(c.red("Blocked: resolve the ✖ items above first. Nothing was changed."));
@@ -172,7 +172,7 @@ async function fix(project: Project, report: Report, args: Args): Promise<number
   if (plannedConfig?.changed) {
     writeFileSync(configPath!, plannedConfig.code);
     wrapped = true;
-    log(`  ✎ ${project.configFile} (export wrapped in fixupConfigRules: ${plan.wrapReason})`);
+    log(`  ✎ ${project.configFile} (wrapped the export in fixupConfigRules)`);
   }
   if (!args.install) {
     log(c.dim(`\n  --no-install: run \`${project.pm} install\` and \`npx eslint .\` yourself.`));
@@ -205,7 +205,7 @@ async function fix(project: Project, report: Report, args: Args): Promise<number
       writeFileSync(configPath, w.code);
       writePkg(editPackageJson(readFileSync(project.pkgPath, "utf8"), { ranges: {}, overrides: [], wrapPredicted: true }, project.pm, extraDevDeps(true)));
       wrapped = true;
-      log(`  ✎ ${project.configFile} (export wrapped in fixupConfigRules)`);
+      log(`  ✎ ${project.configFile} (wrapped the export in fixupConfigRules)`);
       continue;
     }
     const useful = crash.split("\n").filter((l) => l.trim() && !/^\s+at |^Oops|^ESLint: /.test(l));

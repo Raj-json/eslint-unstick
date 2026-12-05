@@ -31,24 +31,24 @@ export interface KnownPackage {
 
 export const KNOWN: Record<string, KnownPackage> = {
   "eslint-plugin-react": {
-    why: "No release since 2025-04; peer range stops at ^9.7. Rules work on ESLint 10, except `settings.react.version: \"detect\"`, which calls the removed context.getFilename().",
+    why: "Last release 2025-04. Its rules run on ESLint 10, except version detection (see below).",
     link: "https://github.com/jsx-eslint/eslint-plugin-react/issues/3977",
-    alternative: "@eslint-react/eslint-plugin (not 1:1, needs a rule mapping)",
+    alternative: "@eslint-react/eslint-plugin (different rule names)",
   },
   "eslint-plugin-jsx-a11y": {
-    why: "No release since 2024-10; peer range stops at ^9. Rules run fine on ESLint 10.",
+    why: "Last release 2024-10. Its rules run fine on ESLint 10.",
     link: "https://github.com/jsx-eslint/eslint-plugin-jsx-a11y/pull/1081",
-    alternative: "eslint-plugin-jsx-a11y-x (drop-in, supports ^9 || ^10)",
+    alternative: "eslint-plugin-jsx-a11y-x (drop-in)",
   },
   "eslint-plugin-import": {
-    why: "Released peer range stops at ^9 (support for 10 is on main, unreleased). Rules run fine on ESLint 10.",
+    why: "ESLint 10 support is merged but not released. Its rules run fine on ESLint 10.",
     link: "https://github.com/import-js/eslint-plugin-import/issues/3227",
-    alternative: "eslint-plugin-import-x (supports ESLint 10)",
+    alternative: "eslint-plugin-import-x",
   },
-  "eslint-config-airbnb": { why: "eslintrc-era shareable config.", eslintrcOnly: true },
-  "eslint-config-airbnb-base": { why: "eslintrc-era shareable config.", eslintrcOnly: true },
-  "eslint-config-airbnb-typescript": { why: "eslintrc-era shareable config.", eslintrcOnly: true },
-  "eslint-config-standard": { why: "eslintrc-era shareable config.", eslintrcOnly: true, alternative: "neostandard" },
+  "eslint-config-airbnb": { why: "Shareable config written for the old eslintrc format.", eslintrcOnly: true },
+  "eslint-config-airbnb-base": { why: "Shareable config written for the old eslintrc format.", eslintrcOnly: true },
+  "eslint-config-airbnb-typescript": { why: "Shareable config written for the old eslintrc format.", eslintrcOnly: true },
+  "eslint-config-standard": { why: "Shareable config written for the old eslintrc format.", eslintrcOnly: true, alternative: "neostandard" },
 };
 
 /**

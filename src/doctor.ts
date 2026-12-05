@@ -149,37 +149,35 @@ export async function diagnose(project: Project): Promise<Report> {
     const candidates = newer[i].filter((v) => v.peerDependencies?.eslint && allowsTarget(v.peerDependencies.eslint));
     const sameMajor = candidates.find((v) => s.version && semver.major(v.version) === semver.major(s.version));
     const l = sameMajor ?? candidates[0];
-    const detail: string[] = [`peer eslint "${s.peer}" (${s.name}@${s.version ?? s.declared})`];
+    const id = `${s.name}@${s.version ?? s.declared}`;
+    const tops = `allows ESLint up to ${s.peer!.split("||").pop()!.trim()}`;
+    const detail: string[] = [];
     if (known) detail.push(known.why);
-    if (known?.link) detail.push(`Upstream: ${known.link}`);
+    const refs = [known?.link && `Issue: ${known.link}`, known?.alternative && `Alternative: ${known.alternative}`].filter(Boolean);
 
     if (l) {
       const range = `^${l.version}`;
       plan.ranges[s.name] = range;
       const major = s.version && semver.major(l.version) !== semver.major(s.version);
-      if (major) detail.push(`⚠ ${s.version} → ${l.version} is a major upgrade: read its changelog.`);
-      findings.push({ level: "fix", title: `${s.name}: upgrade to ${range} (the first release that supports ESLint 10)`, detail });
+      if (major) detail.push(`${s.version} → ${l.version} is a major upgrade: read its changelog.`);
+      findings.push({ level: "fix", title: `${id} ${tops} → upgrade to ${range}, the first release that allows ESLint 10`, detail });
       return;
     }
 
-    if (known?.alternative) detail.push(`Long-term: consider ${known.alternative}.`);
+    if (refs.length) detail.push(refs.join("  ·  "));
     if (known?.eslintrcOnly) {
-      detail.push("This is an eslintrc-era shareable config. If you load it through FlatCompat, the proof run will tell you whether it still works.");
+      detail.push("If you load it through FlatCompat, the proof run shows whether it still works.");
     }
     if (project.pm === "yarn" || project.pm === "bun") {
-      findings.push({ level: "warn", title: `${s.name}: no release supports ESLint 10 yet (${project.pm} only warns about this)`, detail });
+      findings.push({ level: "warn", title: `${id} ${tops}, no newer release (${project.pm} only warns)`, detail });
       return;
     }
     if (overrideApplied(project, s.name)) {
-      findings.push({ level: "ok", title: `${s.name}: no release supports ESLint 10 yet; already allowed via ${overrideMechanism(project)}` });
+      findings.push({ level: "ok", title: `${id} ${tops}; already allowed via ${overrideMechanism(project)}` });
       return;
     }
     plan.overrides.push(s.name);
-    findings.push({
-      level: "fix",
-      title: `${s.name}: no release supports ESLint 10 yet; allow it via ${overrideMechanism(project)}`,
-      detail,
-    });
+    findings.push({ level: "fix", title: `${id} ${tops}, no newer release → allow via ${overrideMechanism(project)}`, detail });
   });
 
   if (fine.length) {
@@ -193,7 +191,7 @@ export async function diagnose(project: Project): Promise<Report> {
   if (plan.overrides.length && project.pm === "npm") {
     findings.push({
       level: "info",
-      title: "Without overrides, npm fails with ERESOLVE on these peers: always on a fresh install, and on `npm ci` / the next `npm install <pkg>` even when your local upgrade only warned.",
+      title: "Without overrides, `npm ci` and fresh installs fail with ERESOLVE, even if your local upgrade only warned.",
     });
   }
   if (plan.overrides.length && project.pm === "pnpm") {
@@ -207,11 +205,8 @@ export async function diagnose(project: Project): Promise<Report> {
     plan.wrapReason = 'eslint-plugin-react with `settings.react.version: "detect"` crashes on ESLint 10 (context.getFilename is not a function)';
     findings.push({
       level: "fix",
-      title: "Will crash on ESLint 10: eslint-plugin-react version detection",
-      detail: [
-        "Fix: wrap the exported config with fixupConfigRules() from @eslint/compat, which restores the removed context methods.",
-        "Upstream: https://github.com/jsx-eslint/eslint-plugin-react/issues/4018",
-      ],
+      title: 'Will crash on ESLint 10: react `version: "detect"` → wrap the config export in fixupConfigRules (@eslint/compat)',
+      detail: ["It calls context.getFilename(), which ESLint 10 removed; @eslint/compat adds it back.  ·  Issue: https://github.com/jsx-eslint/eslint-plugin-react/issues/4018"],
     });
   }
   if (alreadyWrapped) {
